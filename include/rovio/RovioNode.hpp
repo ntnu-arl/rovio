@@ -182,7 +182,7 @@ class RovioNode{
   std::string world_frame_;
   std::string camera_frame_;
   std::string imu_frame_;
-  float cam0_offset_;
+  float cam_ts_offsets_[mtState::nCam_];
 
   /** \brief Constructor
    */
@@ -240,7 +240,11 @@ class RovioNode{
     nh_private_.param("world_frame", world_frame_, world_frame_);
     nh_private_.param("camera_frame", camera_frame_, camera_frame_);
     nh_private_.param("imu_frame", imu_frame_, imu_frame_);
-    nh_private_.param("cam0_offset", cam0_offset_, 0.0f);
+    for (int i = 0; i < mtState::nCam_; i++) {
+      cam_ts_offsets_[i] = 0.0f;
+      std::string param_name = "cam" + std::to_string(i) + "_ts_offset";
+      nh_private_.param(param_name, cam_ts_offsets_[i], cam_ts_offsets_[i]);
+    }
 
     // Initialize messages
     transformMsg_.header.frame_id = world_frame_;
@@ -509,7 +513,7 @@ class RovioNode{
     cv::Mat cv_img;
     cv_ptr->image.copyTo(cv_img);
     if(init_state_.isInitialized() && !cv_img.empty()){
-      double msgTime = img->header.stamp.toSec() + cam0_offset_;
+      double msgTime = img->header.stamp.toSec() + cam_ts_offsets_[camID];
       if(msgTime != imgUpdateMeas_.template get<mtImgMeas::_aux>().imgTime_){
         for(int i=0;i<mtState::nCam_;i++){
           if(imgUpdateMeas_.template get<mtImgMeas::_aux>().isValidPyr_[i]){
