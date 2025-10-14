@@ -146,6 +146,8 @@ class RovioNode{
   ros::Publisher pubMarkers_;          /**<Publisher: Ros line marker, indicating the depth uncertainty of a landmark.*/
   ros::Publisher pubExtrinsics_[mtState::nCam_];
   ros::Publisher pubImuBias_;
+  ros::Publisher pubTrackerImage_[mtState::nCam_];
+  ros::Publisher pubPatchImage_;
 
   // Ros Messages
   geometry_msgs::TransformStamped transformMsg_;
@@ -228,7 +230,9 @@ class RovioNode{
     pub_T_J_W_transform = nh_.advertise<geometry_msgs::TransformStamped>("rovio/T_G_W", 1);
     for(int camID=0;camID<mtState::nCam_;camID++){
       pubExtrinsics_[camID] = nh_.advertise<geometry_msgs::PoseWithCovarianceStamped>("rovio/extrinsics" + std::to_string(camID), 1 );
+      pubTrackerImage_[camID] = nh_.advertise<sensor_msgs::Image>("rovio/tracker_image" + std::to_string(camID), 1 );
     }
+    pubPatchImage_ = nh_.advertise<sensor_msgs::Image>("rovio/patch_image", 1 );
     pubImuBias_ = nh_.advertise<sensor_msgs::Imu>("rovio/imu_biases", 1 );
 
     // Handle coordinate frame naming
@@ -654,14 +658,27 @@ class RovioNode{
       }
       if(mpFilter_->safe_.t_ > oldSafeTime){ // Publish only if something changed
         for(int i=0;i<mtState::nCam_;i++){
-          if(!mpFilter_->safe_.img_[i].empty() && mpImgUpdate_->doFrameVisualisation_){
-            cv::imshow("Tracker" + std::to_string(i), mpFilter_->safe_.img_[i]);
-            cv::waitKey(3);
+          if (!mpFilter_->safe_.img_[i].empty())
+          {
+            std_msgs::Header header;
+            header.stamp = ros::Time(mpFilter_->safe_.t_);
+            header.frame_id = camera_frame_ + std::to_string(i);
+            sensor_msgs::ImagePtr frameMsg_ = cv_bridge::CvImage(header, "bgr8", mpFilter_->safe_.img_[i]).toImageMsg();
+            pubTrackerImage_[i].publish(frameMsg_);
+            // if (mpImgUpdate_->doFrameVisualisation_)
+            // {
+            //   cv::imshow("Tracker" + std::to_string(i), mpFilter_->safe_.img_[i]);
+            //   cv::waitKey(3);
+            // }
           }
         }
-        if(!mpFilter_->safe_.patchDrawing_.empty() && mpImgUpdate_->visualizePatches_){
-          cv::imshow("Patches", mpFilter_->safe_.patchDrawing_);
-          cv::waitKey(3);
+        if (!mpFilter_->safe_.patchDrawing_.empty())
+        {
+          if (mpImgUpdate_->visualizePatches_)
+          {
+            cv::imshow("Patches", mpFilter_->safe_.patchDrawing_);
+            cv::waitKey(3);
+          }
         }
 
         // Obtain the save filter state.
